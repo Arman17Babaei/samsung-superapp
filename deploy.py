@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import time
 import xml.etree.ElementTree as ET
 import zipfile
 from urllib.parse import urlparse, parse_qs
@@ -21,19 +22,64 @@ ROOT = Path(__file__).resolve().parent
 NASA_RELAY_PATH = "/media/nasa-moon.mp4"
 
 
+def cache_nasa(path, source=NASA_URL):
+    """Download the exact original once; atomic publish, no partial reads."""
+    path = Path(path)
+    if path.is_file() and path.stat().st_size > 0:
+        print("NASA CACHE: using", path, "(" + str(path.stat().st_size) + " bytes)", flush=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(".part")
+    started = time.monotonic()
+    try:
+        with urlopen(Request(source, headers={"Accept-Encoding": "identity",
+                                              "User-Agent": "Samsung-Superapp-LAN/1.130"}), timeout=60) as response:
+            expected = response.headers.get("Content-Length")
+            if response.status != 200:
+                raise RuntimeError("Unexpected NASA HTTP status %s" % response.status)
+            if response.headers.get("Content-Type", "").lower().startswith("text/"):
+                raise RuntimeError("NASA returned text instead of video")
+            count, next_report = 0, 5 * 1024 * 1024
+            with temp.open("wb") as file:
+                while True:
+                    chunk = response.read(256 * 1024)
+                    if not chunk:
+                        break
+                    file.write(chunk)
+                    count += len(chunk)
+                    if count >= next_report:
+                        print("NASA CACHE: %.1f MiB downloaded (%.2f MiB/s)" %
+                              (count / 2**20, count / 2**20 / max(0.001, time.monotonic()-started)), flush=True)
+                        next_report = count + 5 * 1024 * 1024
+            if not count or (expected is not None and count != int(expected)):
+                raise RuntimeError("Incomplete NASA download: %s / %s bytes" % (count, expected))
+        temp.replace(path)
+        print("NASA CACHE: ready, %s bytes in %.1fs" % (count, time.monotonic()-started), flush=True)
+    finally:
+        if temp.exists():
+            temp.unlink()
+
+
 class RangeHandler(http.server.SimpleHTTPRequestHandler):
     """Single HTTP byte ranges for old TV players and seek requests."""
     nasa_url = NASA_URL
+    nasa_cache = False
 
     def do_HEAD(self):
         if urlparse(self.path).path == NASA_RELAY_PATH:
-            return self.relay_nasa("HEAD")
+            if self.nasa_cache:
+                print("NASA CACHE: HEAD", self.headers.get("Range", "full"), flush=True)
+            else:
+                return self.relay_nasa("HEAD")
         return super().do_HEAD()
 
     def do_GET(self):
         parsed = urlparse(self.path)
         if parsed.path == NASA_RELAY_PATH:
-            return self.relay_nasa("GET")
+            if self.nasa_cache:
+                print("NASA CACHE: GET", self.headers.get("Range", "full"), flush=True)
+            else:
+                return self.relay_nasa("GET")
         if parsed.path == "/diagnostic":
             event = parse_qs(parsed.query).get("event", [""])[0]
             print("TV DIAG:", repr(event[:1000]), flush=True)
@@ -141,7 +187,9 @@ def main():
     parser.add_argument("ip", type=ipaddress.IPv4Address, help="Your computer's LAN IP")
     parser.add_argument("--port", type=int, default=80)
     parser.add_argument("--build-only", action="store_true")
-    parser.add_argument("--nasa-direct", action="store_true", help="Bypass LAN relay and test the original HTTPS URL")
+    nasa_mode = parser.add_mutually_exclusive_group()
+    nasa_mode.add_argument("--nasa-direct", action="store_true", help="Bypass LAN relay and test the original HTTPS URL")
+    nasa_mode.add_argument("--nasa-cache", action="store_true", help="Download the original once and serve from LAN storage")
     parser.add_argument("--skip-media", action="store_true", help="Use previously generated clips (or package only)")
     args = parser.parse_args()
     app = ROOT / "app"
@@ -155,6 +203,8 @@ def main():
     widget_dir.mkdir(parents=True, exist_ok=True)
     if not args.skip_media:
         generate_media(dist / "media")
+    if args.nasa_cache:
+        cache_nasa(dist / NASA_RELAY_PATH.lstrip("/"))
     package = widget_dir / ("HelloTV_%s_Europe_%s.zip" % (version, datetime.date.today().strftime("%Y%m%d")))
     host = str(args.ip) + ((":%d" % args.port) if args.port != 80 else "")
     nasa_playback_url = NASA_URL if args.nasa_direct else "http://" + host + NASA_RELAY_PATH
@@ -175,6 +225,7 @@ def main():
     print("NASA playback:", nasa_playback_url, flush=True)
     if args.build_only:
         return
+    RangeHandler.nasa_cache = args.nasa_cache
     handler = functools.partial(RangeHandler, directory=str(dist))
     with http.server.ThreadingHTTPServer((str(args.ip), args.port), handler) as server:
         print("TV: enter IP", args.ip, "then Start App Sync. Keep this server running during playback.", flush=True)

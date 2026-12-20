@@ -81,3 +81,47 @@ class RelayTest(unittest.TestCase):
             finally:
                 origin.shutdown()
                 origin_thread.join()
+
+
+class CacheTest(unittest.TestCase):
+    def test_cache_once_and_local_ranges(self):
+        import pathlib
+        import tempfile
+        from deploy import cache_nasa
+        REQUESTS.clear()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "media/nasa-moon.mp4"
+            with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Upstream) as origin:
+                worker = threading.Thread(target=origin.serve_forever, daemon=True)
+                worker.start()
+                try:
+                    url = "http://127.0.0.1:%s/fixed.m4v" % origin.server_port
+                    cache_nasa(path, source=url)
+                    cache_nasa(path, source=url)
+                    self.assertEqual(path.read_bytes(), SAMPLE)
+                    self.assertEqual(REQUESTS, [("GET", "/fixed.m4v", None)])
+                finally:
+                    origin.shutdown()
+                    worker.join()
+            class Cached(RangeHandler):
+                nasa_cache = True
+                nasa_url = "http://127.0.0.1:1/unreachable"
+                def log_message(self, *args):
+                    pass
+            handler = functools.partial(Cached, directory=tmp)
+            with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+                worker = threading.Thread(target=server.serve_forever, daemon=True)
+                worker.start()
+                try:
+                    url = "http://127.0.0.1:%s%s" % (server.server_port, NASA_RELAY_PATH)
+                    with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=2) as r:
+                        self.assertEqual(int(r.headers["Content-Length"]), len(SAMPLE))
+                    with urllib.request.urlopen(url, timeout=2) as r:
+                        self.assertEqual(r.read(), SAMPLE)
+                    with urllib.request.urlopen(urllib.request.Request(url, headers={"Range":"bytes=8-15"}), timeout=2) as r:
+                        self.assertEqual(r.status, 206)
+                        self.assertEqual(r.read(), SAMPLE[8:16])
+                    self.assertEqual(REQUESTS, [("GET", "/fixed.m4v", None)])
+                finally:
+                    server.shutdown()
+                    worker.join()
