@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget>
+  <ThumbIcon itemtype="string">icon.png</ThumbIcon>
+  <BigThumbIcon itemtype="string">icon.png</BigThumbIcon>
+  <ListIcon itemtype="string">icon.png</ListIcon>
+  <BigListIcon itemtype="string">icon.png</BigListIcon>
+  <category itemtype="string">other</category>
+  <type itemtype="string">user</type>
+  <cpname itemtype="string">Local</cpname>
+  <ver itemtype="string">1.000</ver>
+  <mgver itemtype="string">1.000</mgver>
+  <fullwidget itemtype="boolean">y</fullwidget>
+  <srcctl itemtype="boolean">n</srcctl>
+  <dcont itemtype="string">y</dcont>
+  <widgetname itemtype="string">Hello TV</widgetname>
+  <description itemtype="string">Remote control test</description>
+  <width itemtype="number">960</width>
+  <height itemtype="number">540</height>
+</widget>

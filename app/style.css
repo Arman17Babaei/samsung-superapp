@@ -1,0 +1,6 @@
+html, body { width:960px; height:540px; margin:0; overflow:hidden; background:#142435; color:#ffffff; font-family:Arial,sans-serif; }
+#panel { padding:55px; }
+h1 { font-size:50px; margin:0 0 25px; color:#8ee4e8; }
+p { font-size:25px; }
+#counter { margin-top:35px; font-size:70px; }
+#keys { position:absolute; width:1px; height:1px; overflow:hidden; left:0; top:0; }
