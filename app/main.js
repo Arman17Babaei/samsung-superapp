@@ -1,16 +1,21 @@
 (function () {
-    var clips = [{file:'2d',mode:0},{file:'sbs',mode:2},{file:'tab',mode:1}];
+    var clips = [{file:'2d',mode:0},{file:'sbs',mode:2},{file:'tab',mode:1},{file:'sbs-tagged',mode:2,tagged:true},{file:'tab-tagged',mode:1,tagged:true}];
     var names = ['Off','Top/bottom','Side-by-side'];
     var selected = 0, engine = 'Native', widget, keys, player, screen, video, anchor;
     var active = false, paused = false, preview = false, mode = 0, pos = 0, duration = 0;
     var modeLog = '', logs = [], timer = null, modeApplied = false, savedMode = null;
     var nativeReady = false, sef = null, sefOpen = false;
+    var modeTimer=null, modeEpoch=0, winningBackend='direct', rawPos=0, rawDuration=0, startTime=0, beacons=[];
     function el(id) { return document.getElementById(id); }
     function label(id, value) { el(id).textContent = value; }
     function visible(id, yes) { el(id).style.display = yes ? 'block' : 'none'; }
     function log(msg) {
         logs.push(String(msg));
         if (logs.length > 5) { logs.shift(); }
+        if (window.SUPERAPP_MEDIA && typeof Image!=='undefined') {
+            var beacon=new Image(); beacons.push(beacon); if(beacons.length>20){beacons.shift();}
+            beacon.src=window.SUPERAPP_MEDIA.replace(/media\/$/,'')+'diagnostic?event='+encodeURIComponent(String(msg))+'&t='+new Date().getTime();
+        }
         label('result', logs.join(' | '));
     }
     function drawMenu() {
@@ -26,40 +31,65 @@
         if (ret===false || (typeof ret==='number' && ret<0)) { throw new Error(op+' returned '+ret); }
         return ret;
     }
-    function screenCall(name, arg) {
-        try {
-            if (typeof arg==='undefined') { return screen[name](); }
-            return screen[name](arg);
-        } catch(e) {
+    function screenCall(name, arg, backend) {
+        if (backend==='sef') {
             if (!sefOpen) { sef.Open('Screen','1.003','Screen'); sefOpen=true; }
-            if (typeof arg==='undefined') { return sef.Execute(name); }
-            return sef.Execute(name,arg);
+            return typeof arg==='undefined'?sef.Execute(name):sef.Execute(name,arg);
         }
+        return typeof arg==='undefined'?screen[name]():screen[name](arg);
     }
-    function applyMode(m) {
-        modeApplied = true;
-        try {
-            var supported=screenCall('Flag3DEffectSupport');
-            if (supported<=0) { throw new Error('3D not supported by Screen API'); }
-            var check=screenCall('Check3DEffectMode',m);
-            if (check<=0) { throw new Error('mode not available ('+check+')'); }
-            var ret=screenCall('Set3DEffectMode',m);
-            var actual=screenCall('Get3DEffectMode');
-            modeLog='set='+ret+', read='+actual;
-            log('3D '+names[m]+': '+modeLog);
-            if (actual!==m && Number(actual)!==m) { log('3D readback mismatch; use TV 3D button'); }
-        } catch(e) {
-            modeLog='3D API: '+(e.message||e)+'; use TV 3D button';
-            log(modeLog);
+    function cancelMode() {
+        modeEpoch++;
+        if (modeTimer!==null) { window.clearTimeout(modeTimer); modeTimer=null; }
+    }
+    function applyMode(m, autoDelay) {
+        cancelMode(); modeApplied=true;
+        var epoch=modeEpoch;
+        function later(fn,ms) {
+            modeTimer=window.setTimeout(function(){modeTimer=null;if(active&&epoch===modeEpoch){fn();}},ms);
         }
+        function attempt(backend, retries) {
+            var ret, check, supported;
+            try {
+                var current=screenCall('Get3DEffectMode',undefined,backend);
+                if (Number(current)===m) {
+                    winningBackend=backend; modeLog=backend+' already mode '+current; log(modeLog); return;
+                }
+                supported=screenCall('Flag3DEffectSupport',undefined,backend);
+                check=screenCall('Check3DEffectMode',m,backend);
+                if (Number(supported)<=0||Number(check)<=0) { throw new Error('support='+supported+' check='+check); }
+                ret=screenCall('Set3DEffectMode',m,backend);
+                log(backend+' mode='+m+' support='+supported+' check='+check+' set='+ret);
+            } catch(e) {
+                log(backend+' 3D error: '+(e.message||e));
+                if(backend==='direct'){later(function(){attempt('sef',0);},500);}
+                else{modeLog='3D unavailable: '+(e.message||e);log(modeLog);}
+                return;
+            }
+            function read(second) {
+                var actual;
+                try {actual=screenCall('Get3DEffectMode',undefined,backend);}
+                catch(e){actual='error '+(e.message||e);}
+                modeLog=backend+' target='+m+' set='+ret+' read='+actual;
+                log(modeLog);
+                if(Number(actual)===m){winningBackend=backend;return;}
+                if(!second){later(function(){read(true);},1200);return;}
+                if(retries>0){later(function(){attempt(backend,retries-1);},300);}
+                else if(backend==='direct'){later(function(){attempt('sef',0);},300);}
+                else{modeLog='3D not confirmed: '+modeLog;log(modeLog);}
+            }
+            later(function(){read(false);},700);
+        }
+        later(function(){
+            // Tagged clips get extra time to let the decoder recognize the SEI before requesting a mode.
+            attempt('direct',1);
+        },autoDelay||100);
     }
     function restoreMode() {
-        if (savedMode!==null) {
-            try { screenCall('Set3DEffectMode',savedMode); }
-            catch(e) { log('3D restore failed; use TV remote'); }
-        } else if (mode!==0 && modeApplied) {
-            try { screenCall('Set3DEffectMode',0); } catch(ignore) {}
-        }
+        cancelMode();
+        var target=savedMode!==null?savedMode:0;
+        try {screenCall('Set3DEffectMode',target,winningBackend);}
+        catch(e){log('3D restore failed; use TV menu');}
         savedMode=null;
     }
     function displayArea() {
@@ -72,7 +102,7 @@
     }
     function stop(reason) {
         if (!active) { return; }
-        active=false; clearTimer();
+        active=false; clearTimer(); cancelMode();
         var last=modeLog;
         restoreMode();
         try {
@@ -80,7 +110,7 @@
             else { video.pause(); video.removeAttribute('src'); video.load(); }
         } catch(e) { log('Stop: '+(e.message||e)); }
         visible('htmlPlayer',false); visible('hud',false); visible('menu',true);
-        if (reason) { log(reason+' at '+Math.floor(pos/1000)+'s'); }
+        if (reason) { log(reason+' elapsed '+Math.floor((new Date().getTime()-startTime)/1000)+'s; native raw pos='+rawPos+' duration='+rawDuration); }
         if (last) { log(last); }
         drawMenu(); anchor.focus();
     }
@@ -89,10 +119,10 @@
         if (!active) { return; }
         clearTimer();
         if (engine==='Native') {
-            try { duration=Number(player.GetDuration())||0; } catch(ignore) {}
+            try { rawDuration=Number(player.GetDuration())||0; duration=rawDuration>0&&rawDuration<30000?rawDuration:20000; } catch(ignore) {}
         }
         if (!modeApplied) {
-            if (mode!==0 || (savedMode!==null && savedMode!==0)) { applyMode(mode); }
+            if (mode!==0 || (savedMode!==null && savedMode!==0)) { applyMode(mode,clips[selected].tagged?3000:1000); }
             else { modeApplied=true; }
         }
         hud('Ready');
@@ -102,7 +132,8 @@
         if (active) { return; }
         if (!window.SUPERAPP_MEDIA) { log('Missing runtime-config.js; deploy with deploy.py'); return; }
         logs=[]; modeLog=''; modeApplied=false; mode=clips[selected].mode;
-        active=true; paused=false; preview=false; pos=0; duration=0;
+        active=true; paused=false; preview=false; pos=0; duration=0; rawPos=0; rawDuration=0; startTime=new Date().getTime(); winningBackend='direct';
+        log('Start '+clips[selected].file+' '+engine);
         try { var old=Number(screenCall('Get3DEffectMode')); savedMode=(old>=0 && old<=7)?old:null; } catch(ignore) { savedMode=null; }
         visible('menu',false);
         var url=window.SUPERAPP_MEDIA+clips[selected].file+'.mp4';
@@ -161,8 +192,8 @@
         bufferStart:nativeOnly(function(){hud('Buffering');}),
         bufferProgress:nativeOnly(function(v){hud('Buffering '+v+'%');}),
         bufferEnd:nativeOnly(ready),
-        streamInfo:nativeOnly(function(){try{duration=Number(player.GetDuration())||0;}catch(ignore){}}),
-        progress:nativeOnly(function(v){pos=Number(v)||0; if (!modeApplied) {ready();} if (preview||mode===0) {hud('');}}),
+        streamInfo:nativeOnly(function(){try{rawDuration=Number(player.GetDuration())||0;duration=rawDuration>0&&rawDuration<30000?rawDuration:20000;log('Native duration raw='+rawDuration);}catch(ignore){}}),
+        progress:nativeOnly(function(v){rawPos=Number(v)||0;pos=rawPos>=0&&rawPos<=30000?rawPos:Math.min(20000,new Date().getTime()-startTime); if (!modeApplied) {ready();} if (preview||mode===0) {hud('');}}),
         ended:nativeOnly(function(){stop('Playback completed');}),
         renderError:nativeOnly(function(v){failure('Render '+v);}),
         connectionError:nativeOnly(function(v){failure('Connection '+v);}),
@@ -210,8 +241,8 @@
             else if (keyIs(k,'KEY_STOP',-1)) { stop('Stopped'); }
             else { return true; }
         } else {
-            if (keyIs(k,'KEY_UP',38)) { selected=(selected+2)%3; }
-            else if (keyIs(k,'KEY_DOWN',40)) { selected=(selected+1)%3; }
+            if (keyIs(k,'KEY_UP',38)) { selected=(selected+clips.length-1)%clips.length; }
+            else if (keyIs(k,'KEY_DOWN',40)) { selected=(selected+1)%clips.length; }
             else if (keyIs(k,'KEY_LEFT',37)||keyIs(k,'KEY_RIGHT',39)) { engine=engine==='Native'?'HTML5':'Native'; }
             else if (keyIs(k,'KEY_ENTER',13)) { start(); }
             else { return true; }

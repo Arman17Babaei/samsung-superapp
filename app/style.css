@@ -2,12 +2,12 @@ html,body { width:960px;height:540px;margin:0;overflow:hidden;background:transpa
 #menu {position:absolute;left:0;top:0;width:880px;height:460px;padding:40px;background:#111e2e;}
 .eyebrow {font-size:15px;letter-spacing:2px;color:#8bdde0;}
 h1 {font-size:36px;margin:8px 0 15px;}
-.choice {height:42px;padding:10px 18px;margin:6px 0;background:#24374c;border:2px solid #24374c;font-size:24px;}
+.choice {height:32px;padding:6px 18px;margin:5px 0;background:#24374c;border:2px solid #24374c;font-size:22px;}
 .choice span {font-size:18px;color:#b3c4d4;float:right;padding-top:4px;}
 .choice.active {border-color:#8bdde0;background:#315368;}
 #choices {width:580px;}
 #engine {position:absolute;top:130px;left:680px;font-size:22px;width:245px;}
-#result {font-size:18px;line-height:24px;margin-top:16px;height:72px;overflow:hidden;color:#dce8ef;}
+#result {font-size:18px;line-height:24px;margin-top:10px;height:90px;overflow:hidden;color:#dce8ef;}
 #hints {font-size:17px;color:#9eb3bf;position:absolute;bottom:19px;}
 #keys,#nativePlayer,#nativeScreen,#sefScreen {position:absolute;left:0;top:0;width:1px;height:1px;overflow:hidden;}
 #htmlPlayer {position:absolute;display:none;left:0;top:0;width:960px;height:540px;}

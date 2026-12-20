@@ -7,8 +7,8 @@
   <category itemtype="string">other</category>
   <type itemtype="string">user</type>
   <cpname itemtype="string">Local</cpname>
-  <ver itemtype="string">1.100</ver>
-  <mgver itemtype="string">1.100</mgver>
+  <ver itemtype="string">1.110</ver>
+  <mgver itemtype="string">1.110</mgver>
   <fullwidget itemtype="boolean">y</fullwidget>
   <srcctl itemtype="boolean">y</srcctl>
   <dcont itemtype="string">y</dcont>

@@ -4,8 +4,10 @@ const fs = require('fs');
 const vm = require('vm');
 const elements = {};
 const calls = [];
-let currentMode = 0;
-for (const id of ['keys','nativePlayer','nativeScreen','sefScreen','htmlPlayer','menu','hud','playStatus','playHelp','engine','result','choice0','choice1','choice2']) {
+let currentMode = 0, rejectDirect = false;
+let nextTimer=0; const timers=new Map();
+function runTimers(){let steps=0;while(timers.size){assert(++steps<30,'timer loop');const [id,fn]=timers.entries().next().value;timers.delete(id);fn();}}
+for (const id of ['keys','nativePlayer','nativeScreen','sefScreen','htmlPlayer','menu','hud','playStatus','playHelp','engine','result','choice0','choice1','choice2','choice3','choice4']) {
   elements[id] = {style:{},focus(){},addEventListener(){},textContent:''};
 }
 Object.assign(elements.nativePlayer,{
@@ -22,9 +24,11 @@ Object.assign(elements.nativeScreen,{
   Get3DEffectMode(){return currentMode;},
   Flag3DEffectSupport(){return 1;},
   Check3DEffectMode(){return 1;},
-  Set3DEffectMode(m){currentMode=m;calls.push(['3d',m]);return 1;}
+  Set3DEffectMode(m){if(!rejectDirect){currentMode=m;}calls.push(['3d',m]);return 1;}
 });
-const sandbox = {document:{getElementById:id=>elements[id],body:{style:{}}},setTimeout:()=>1,clearTimeout(){},SUPERAPP_MEDIA:'http://127.0.0.1/media/',Common:{API:{Widget:function(){this.sendReadyEvent=()=>{};this.blockNavigation=()=>{};this.sendReturnEvent=()=>{};},TVKeyValue:function(){}}}};
+elements.sefScreen.Open=()=>1; elements.sefScreen.Close=()=>1;
+elements.sefScreen.Execute=(name,arg)=>{if(name==='Get3DEffectMode'){return currentMode;}if(name==='Set3DEffectMode'){currentMode=arg;calls.push(['sef',arg]);}return 1;};
+const sandbox = {document:{getElementById:id=>elements[id],body:{style:{}}},setTimeout:fn=>{timers.set(++nextTimer,fn);return nextTimer;},clearTimeout:id=>timers.delete(id),SUPERAPP_MEDIA:'http://127.0.0.1/media/',Common:{API:{Widget:function(){this.sendReadyEvent=()=>{};this.blockNavigation=()=>{};this.sendReturnEvent=()=>{};},TVKeyValue:function(){}}}};
 sandbox.window=sandbox;
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(require('path').join(__dirname,'../app/main.js'),'utf8'),sandbox);
@@ -32,17 +36,18 @@ sandbox.onload();
 const press=k=>elements.keys.onkeydown({keyCode:k});
 press(40); press(13); // SBS
 assert(calls.some(c=>c[0]==='play'&&c[1].endsWith('/sbs.mp4')));
-sandbox.SuperappEvents.bufferEnd();
+sandbox.SuperappEvents.bufferEnd();runTimers();
 assert.equal(currentMode,2);
 press(13);press(13);press(39);press(37);
 assert(calls.some(c=>c[0]==='pause')&&calls.some(c=>c[0]==='resume'));
 assert(calls.some(c=>c[0]==='seek'&&c[1]===5)&&calls.some(c=>c[0]==='seek'&&c[1]===-5));
-press(40);assert.equal(currentMode,0);
+press(40);runTimers();assert.equal(currentMode,0);
 assert(calls.some(c=>c[0]==='area'&&c[3]===640));
-press(40);assert.equal(currentMode,2);
+press(40);runTimers();assert.equal(currentMode,2);
 press(27);assert.equal(currentMode,0);
 assert.equal(elements.menu.style.display,'block');
-press(40);press(13);sandbox.SuperappEvents.bufferEnd();assert.equal(currentMode,1);
+press(40);press(13);sandbox.SuperappEvents.bufferEnd();runTimers();assert.equal(currentMode,1);
 sandbox.SuperappEvents.renderError(7);assert.equal(currentMode,0);
 assert(elements.result.textContent.includes('ERROR Render 7'));
-console.log('Native player controller smoke test passed');
+rejectDirect=true;press(40);press(13);sandbox.SuperappEvents.bufferEnd();runTimers();assert.equal(currentMode,2);assert(calls.some(c=>c[0]==='sef'&&c[1]===2));press(27);assert.equal(currentMode,0);
+console.log('Native controller, delayed verification and SEF fallback passed');

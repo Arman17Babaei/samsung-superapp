@@ -12,6 +12,7 @@ import re
 import shutil
 import xml.etree.ElementTree as ET
 import zipfile
+from urllib.parse import urlparse, parse_qs
 from media import generate_media
 
 ROOT = Path(__file__).resolve().parent
@@ -19,6 +20,16 @@ ROOT = Path(__file__).resolve().parent
 
 class RangeHandler(http.server.SimpleHTTPRequestHandler):
     """Single HTTP byte ranges for old TV players and seek requests."""
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/diagnostic":
+            event = parse_qs(parsed.query).get("event", [""])[0]
+            print("TV DIAG:", repr(event[:1000]), flush=True)
+            self.send_response(204)
+            self.end_headers()
+            return
+        super().do_GET()
+
     def send_head(self):
         self._remaining = None
         header = self.headers.get("Range")

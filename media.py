@@ -8,6 +8,8 @@ CLIPS = {
     "sbs": "[0:v]split=2[a][b];[a]crop=1280:720:0:0,scale=640:720,setsar=1[l];[b]crop=1280:720:16:0,scale=640:720,setsar=1[r];[l][r]hstack=inputs=2[v]",
     "tab": "[0:v]split=2[a][b];[a]crop=1280:720:0:0,scale=1280:360,setsar=1[l];[b]crop=1280:720:16:0,scale=1280:360,setsar=1[r];[l][r]vstack=inputs=2[v]",
 }
+CLIPS["sbs-tagged"] = CLIPS["sbs"]
+CLIPS["tab-tagged"] = CLIPS["tab"]
 
 
 def generate_media(folder, duration=20):
@@ -29,6 +31,8 @@ def generate_media(folder, duration=20):
             cmd += ["-filter_complex_threads", "1", "-filter_complex", graph, "-map", "[v]"]
         else:
             cmd += ["-vf", "crop=1280:720:8:0,setsar=1", "-map", "0:v"]
+        if name.endswith("-tagged"):
+            cmd += ["-x264-params", "frame-packing=" + ("3" if name.startswith("sbs") else "4")]
         cmd += ["-map", "1:a", "-c:v", "libx264", "-threads", "2", "-preset", "veryfast",
                 "-profile:v", "main", "-level:v", "3.1", "-pix_fmt", "yuv420p",
                 "-crf", "23", "-maxrate", "4M", "-bufsize", "8M", "-g", "25",

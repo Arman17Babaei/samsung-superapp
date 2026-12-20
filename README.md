@@ -1,6 +1,6 @@
 # Samsung Superapp — playback diagnostics
 
-Target: Samsung UA46F7770BM (2013 F-series, Orsay). Version 1.100 replaces the Hello TV remote-control demo using the same widget ID.
+Target: Samsung UA46F7770BM (2013 F-series, Orsay). Version 1.110 replaces the Hello TV remote-control demo using the same widget ID.
 
 ## Install / update
 
@@ -11,7 +11,7 @@ git pull
 sudo python3 deploy.py 192.168.1.37
 ```
 
-Replace the IP with the computer's actual LAN address. On Windows, install FFmpeg and use `py deploy.py 192.168.1.37`. The server generates three original 20-second H.264/AAC 720p/25fps test patterns on first run and serves them on HTTP with byte-range support. Allow TCP 80 from the television in your firewall (e.g. `sudo ufw allow from 192.168.1.33 to any port 80 proto tcp`). Do not expose it to the internet.
+Replace the IP with the computer's actual LAN address. On Windows, install FFmpeg and use `py deploy.py 192.168.1.37`. The server generates five original 20-second H.264/AAC 720p/25fps test patterns on first run and serves them on HTTP with byte-range support. Allow TCP 80 from the television in your firewall (e.g. `sudo ufw allow from 192.168.1.33 to any port 80 proto tcp`). Do not expose it to the internet.
 
 TV: Smart Features > Samsung Account > Log In as develop > Smart Hub > Apps > More Apps > Options > IP Setting > computer's LAN IP > Start App Sync. If the old Hello TV still appears, delete it and sync again. Launch Samsung Superapp. **Keep deploy.py running while testing videos.** Sign back into your personal account after syncing if desired; account behavior is firmware-dependent.
 
@@ -19,10 +19,10 @@ TV: Smart Features > Samsung Account > Log In as develop > Smart Hub > Apps > Mo
 
 1. Select 2D with Up/Down, Enter to play. Confirm moving test pattern and tone.
 2. Enter pauses/resumes; Left/Right seeks by five seconds. Down toggles windowed preview/fullscreen. Return stops and shows diagnostic messages (or exits from the menu).
-3. Select SBS, then TAB. It attempts the native Screen API automatically (SBS=2, TAB=1). Press Up during playback to cycle 3D Off/TAB/SBS. Check the TV's 3D indicator and glasses: these clips have horizontally displaced views, not production-quality stereo footage.
-4. If 3D API fails, manually select the matching 3D mode on the TV. The status after stopping records the API response and readback.
+3. Select SBS, then TAB. It waits for playback before attempting the native Screen API (SBS=2, TAB=1), verifies readback after a delay, retries once and tries the SEF Screen backend if necessary. Press Up during playback to cycle 3D Off/TAB/SBS. Check the TV's 3D indicator and glasses: these clips have horizontally displaced views, not production-quality stereo footage.
+4. Try SBS tagged and TAB tagged. Their H.264 frame-packing SEI tells the video decoder the stereo layout. The app waits three seconds to detect auto-switching before trying the Screen API. Do not open the TV system menu during playback; use Up on the app instead. The status after stopping records the API response and readback.
 5. If native playback fails, Left/Right on the menu switches to HTML5 fallback; repeat the same tests. 3D switching still requires the native Screen API or the TV remote.
-6. Report the exact failing clip/engine and status text, plus relevant HTTP requests from the deploy.py terminal.
+6. Report the exact failing clip/engine and status text, plus TV DIAG lines from the deploy.py terminal. The app sends limited local playback diagnostics to the deployment server; no external logging.
 
 Native API references: [Samsung legacy migration guide](https://developer.samsung.com/smarttv/develop/migrating-applications/migrating-legacy-platform-to-tizen.html), [DeviceAPI Guide 2.20](https://freethetv2011.s3.amazonaws.com/DeviceAPI_Guide%5BV2.20%5D%5B1%5D.pdf) (Player and Screen sections).
 
