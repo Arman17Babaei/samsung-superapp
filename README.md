@@ -1,22 +1,31 @@
-# Samsung Superapp — Orsay starter
+# Samsung Superapp — playback diagnostics
 
-Target TV: Samsung UA46F7770BM (2013 F series).
+Target: Samsung UA46F7770BM (2013 F-series, Orsay). Version 1.100 replaces the Hello TV remote-control demo using the same widget ID.
 
-A minimal offline HTML/CSS/ES5 widget with remote control handling. Python 3 is the only computer-side dependency. The TV is not rooted.
+## Install / update
 
-## Deploy
-1. Put your PC and TV on the same LAN; find the PC's IP (ipconfig on Windows, hostname -I on Linux).
-2. In this directory, run `python3 deploy.py 192.168.1.50`, replacing the address with your PC IP. On Linux/macOS, port 80 may require elevated privileges; use sudo only after reviewing the script. On Windows use `py deploy.py 192.168.1.50`. Ensure port 80 is free and the firewall allows LAN traffic on TCP 80.
-3. On TV: Menu > Smart Features > Samsung Account > Log In. Email develop, password blank. If already signed in, log out first.
-4. Smart Hub > Apps > More Apps > Options > IP Setting. Enter the PC IP, then select Start App Sync. If it only queues the request, close and reopen Smart Hub.
-5. Launch Hello TV. Left/right and Enter adjust the counter; Return exits.
+On Ubuntu:
+```sh
+sudo apt install ffmpeg
+git pull
+sudo python3 deploy.py 192.168.1.37
+```
 
-Stop the server after installation. Keep it on your trusted LAN. Do not port-forward it. Sync may replace other developer-installed widgets; retain their packages first.
+Replace the IP with the computer's actual LAN address. On Windows, install FFmpeg and use `py deploy.py 192.168.1.37`. The server generates three original 20-second H.264/AAC 720p/25fps test patterns on first run and serves them on HTTP with byte-range support. Allow TCP 80 from the television in your firewall (e.g. `sudo ufw allow from 192.168.1.33 to any port 80 proto tcp`). Do not expose it to the internet.
 
-## Edit and redeploy
-Edit app/index.html, style.css, main.js. Increase ver in app/config.xml for updates, restart deploy.py and sync again. If it doesn't update, delete the existing Hello TV widget and sync again. Use ES5 and conservative CSS; stock 2013 WebKit cannot handle modern web syntax. The demo can also be opened in a desktop browser for keyboard testing despite absent TV-only scripts.
+TV: Smart Features > Samsung Account > Log In as develop > Smart Hub > Apps > More Apps > Options > IP Setting > computer's LAN IP > Start App Sync. If the old Hello TV still appears, delete it and sync again. Launch Samsung Superapp. **Keep deploy.py running while testing videos.** Sign back into your personal account after syncing if desired; account behavior is firmware-dependent.
 
-This starter is structurally validated, not tested on physical TV hardware. Firmware variations may affect installation.
+## Diagnostic checklist
 
-## Verify on your computer
-Run `python3 -m unittest discover -s tests -v` to verify the widget packaging, manifest, and local HTTP delivery.
+1. Select 2D with Up/Down, Enter to play. Confirm moving test pattern and tone.
+2. Enter pauses/resumes; Left/Right seeks by five seconds. Down toggles windowed preview/fullscreen. Return stops and shows diagnostic messages (or exits from the menu).
+3. Select SBS, then TAB. It attempts the native Screen API automatically (SBS=2, TAB=1). Press Up during playback to cycle 3D Off/TAB/SBS. Check the TV's 3D indicator and glasses: these clips have horizontally displaced views, not production-quality stereo footage.
+4. If 3D API fails, manually select the matching 3D mode on the TV. The status after stopping records the API response and readback.
+5. If native playback fails, Left/Right on the menu switches to HTML5 fallback; repeat the same tests. 3D switching still requires the native Screen API or the TV remote.
+6. Report the exact failing clip/engine and status text, plus relevant HTTP requests from the deploy.py terminal.
+
+Native API references: [Samsung legacy migration guide](https://developer.samsung.com/smarttv/develop/migrating-applications/migrating-legacy-platform-to-tizen.html), [DeviceAPI Guide 2.20](https://freethetv2011.s3.amazonaws.com/DeviceAPI_Guide%5BV2.20%5D%5B1%5D.pdf) (Player and Screen sections).
+
+## Testing
+
+`python3 -m unittest discover -s tests -v` (requires FFmpeg). `node tests/test_player.js` runs a mock of the Samsung legacy APIs; it does not emulate TV video hardware. Native plugin calls, HDMI/3D and transparency are pending physical TV testing.
