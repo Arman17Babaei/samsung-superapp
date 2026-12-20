@@ -1,5 +1,5 @@
 (function () {
-    var clips = [{file:'2d',mode:0},{file:'sbs',mode:2},{file:'tab',mode:1},{file:'sbs-tagged',mode:2,tagged:true},{file:'tab-tagged',mode:1,tagged:true}];
+    var clips = [{file:'2d',mode:0},{file:'sbs',mode:2},{file:'tab',mode:1},{file:'sbs-tagged',mode:2,tagged:true},{file:'tab-tagged',mode:1,tagged:true},{file:'nasa-moon',mode:2,external:true}];
     var names = ['Off','Top/bottom','Side-by-side'];
     var selected = 0, engine = 'Native', widget, keys, player, screen, video, anchor;
     var active = false, paused = false, preview = false, mode = 0, pos = 0, duration = 0;
@@ -115,11 +115,15 @@
         drawMenu(); anchor.focus();
     }
     function failure(msg) { if (active) { stop('ERROR '+msg); } }
+    function setNativeDuration() {
+        rawDuration=Number(player.GetDuration())||0;
+        duration=clips[selected].external?(rawDuration>0?rawDuration:0):(rawDuration>0&&rawDuration<30000?rawDuration:20000);
+    }
     function ready() {
         if (!active) { return; }
         clearTimer();
         if (engine==='Native') {
-            try { rawDuration=Number(player.GetDuration())||0; duration=rawDuration>0&&rawDuration<30000?rawDuration:20000; } catch(ignore) {}
+            try { setNativeDuration(); } catch(ignore) {}
         }
         if (!modeApplied) {
             if (mode!==0 || (savedMode!==null && savedMode!==0)) { applyMode(mode,clips[selected].tagged?3000:1000); }
@@ -136,8 +140,12 @@
         log('Start '+clips[selected].file+' '+engine);
         try { var old=Number(screenCall('Get3DEffectMode')); savedMode=(old>=0 && old<=7)?old:null; } catch(ignore) { savedMode=null; }
         visible('menu',false);
-        var url=window.SUPERAPP_MEDIA+clips[selected].file+'.mp4';
-        timer=window.setTimeout(function(){failure('No playback readiness after 20 seconds');},20000);
+        var clip=clips[selected];
+        var url=clip.external?window.SUPERAPP_NASA_URL:window.SUPERAPP_MEDIA+clip.file+'.mp4';
+        if(!url){failure('Missing video URL');return;}
+        log('URL '+url);
+        var timeout=clip.external?60000:20000;
+        timer=window.setTimeout(function(){failure('No playback readiness after '+(timeout/1000)+' seconds');},timeout);
         try {
             if (engine==='Native') {
                 if (!nativeReady) { throw new Error('Native callbacks could not be installed'); }
@@ -192,8 +200,8 @@
         bufferStart:nativeOnly(function(){hud('Buffering');}),
         bufferProgress:nativeOnly(function(v){hud('Buffering '+v+'%');}),
         bufferEnd:nativeOnly(ready),
-        streamInfo:nativeOnly(function(){try{rawDuration=Number(player.GetDuration())||0;duration=rawDuration>0&&rawDuration<30000?rawDuration:20000;log('Native duration raw='+rawDuration);}catch(ignore){}}),
-        progress:nativeOnly(function(v){rawPos=Number(v)||0;pos=rawPos>=0&&rawPos<=30000?rawPos:Math.min(20000,new Date().getTime()-startTime); if (!modeApplied) {ready();} if (preview||mode===0) {hud('');}}),
+        streamInfo:nativeOnly(function(){try{setNativeDuration();log('Native duration raw='+rawDuration);}catch(ignore){}}),
+        progress:nativeOnly(function(v){rawPos=Number(v)||0;pos=clips[selected].external?(rawPos>=0&&(!duration||rawPos<=duration+1000)?rawPos:new Date().getTime()-startTime):(rawPos>=0&&rawPos<=30000?rawPos:Math.min(20000,new Date().getTime()-startTime)); if (!modeApplied) {ready();} if (preview||mode===0) {hud('');}}),
         ended:nativeOnly(function(){stop('Playback completed');}),
         renderError:nativeOnly(function(v){failure('Render '+v);}),
         connectionError:nativeOnly(function(v){failure('Connection '+v);}),

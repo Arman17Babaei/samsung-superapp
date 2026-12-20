@@ -1,6 +1,6 @@
 # Samsung Superapp — playback diagnostics
 
-Target: Samsung UA46F7770BM (2013 F-series, Orsay). Version 1.110 replaces the Hello TV remote-control demo using the same widget ID.
+Target: Samsung UA46F7770BM (2013 F-series, Orsay). Version 1.120 replaces the Hello TV remote-control demo using the same widget ID.
 
 ## Install / update
 
@@ -29,3 +29,8 @@ Native API references: [Samsung legacy migration guide](https://developer.samsun
 ## Testing
 
 `python3 -m unittest discover -s tests -v` (requires FFmpeg). `node tests/test_player.js` runs a mock of the Samsung legacy APIs; it does not emulate TV video hardware. Native plugin calls, HDMI/3D and transparency are pending physical TV testing.
+
+## NASA direct streaming test
+Select **NASA: Evolution of the Moon** and press Enter. The app requests the 960×540 SBS M4V directly from NASA's current asset host over HTTPS; it does not download, relay, or transcode on the laptop. The native Screen API enables SBS after playback starts. Allow up to 60 seconds to connect. If the native engine fails, try HTML5 with Left/Right in the menu. Send the TV DIAG lines (especially URL and failure/readback) if it fails. Older TV TLS support or Iran connectivity may prevent direct playback.
+
+Source: [NASA Scientific Visualization Studio — Evolution of the Moon](https://science.nasa.gov/svs/evolution-of-the-moon/) (music/SFX-only stereoscopic edition).

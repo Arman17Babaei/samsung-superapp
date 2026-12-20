@@ -3,6 +3,9 @@ import shutil
 import subprocess
 from pathlib import Path
 
+NASA_URL = "https://assets.science.nasa.gov/content/dam/science/cds/svs/a010000/a010900/a010930/evol_moon_sidebyside_appletv.m4v"
+NASA_PAGE = "https://science.nasa.gov/svs/evolution-of-the-moon/"
+
 CLIPS = {
     "2d": None,
     "sbs": "[0:v]split=2[a][b];[a]crop=1280:720:0:0,scale=640:720,setsar=1[l];[b]crop=1280:720:16:0,scale=640:720,setsar=1[r];[l][r]hstack=inputs=2[v]",

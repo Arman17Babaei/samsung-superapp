@@ -13,7 +13,7 @@ import shutil
 import xml.etree.ElementTree as ET
 import zipfile
 from urllib.parse import urlparse, parse_qs
-from media import generate_media
+from media import generate_media, NASA_URL
 
 ROOT = Path(__file__).resolve().parent
 
@@ -106,7 +106,7 @@ def main():
         for path in sorted(app.rglob("*")):
             if path.is_file():
                 z.write(path, path.relative_to(app).as_posix())
-        z.writestr("runtime-config.js", "window.SUPERAPP_MEDIA = " + json.dumps("http://" + host + "/media/") + ";\n")
+        z.writestr("runtime-config.js", "window.SUPERAPP_MEDIA = " + json.dumps("http://" + host + "/media/") + ";\n" + "window.SUPERAPP_NASA_URL = " + json.dumps(NASA_URL) + ";\n")
     response = ET.Element("rsp", {"stat": "ok"})
     widget = ET.SubElement(ET.SubElement(response, "list"), "widget", {"id": "HelloTV"})
     ET.SubElement(widget, "title").text = name
