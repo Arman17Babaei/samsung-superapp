@@ -1,6 +1,6 @@
 # Samsung Superapp — playback diagnostics
 
-Target: Samsung UA46F7770BM (2013 F-series, Orsay). Version 1.120 replaces the Hello TV remote-control demo using the same widget ID.
+Target: Samsung UA46F7770BM (2013 F-series, Orsay). Version 1.130 replaces the Hello TV remote-control demo using the same widget ID.
 
 ## Install / update
 
@@ -30,7 +30,7 @@ Native API references: [Samsung legacy migration guide](https://developer.samsun
 
 `python3 -m unittest discover -s tests -v` (requires FFmpeg). `node tests/test_player.js` runs a mock of the Samsung legacy APIs; it does not emulate TV video hardware. Native plugin calls, HDMI/3D and transparency are pending physical TV testing.
 
-## NASA direct streaming test
-Select **NASA: Evolution of the Moon** and press Enter. The app requests the 960×540 SBS M4V directly from NASA's current asset host over HTTPS; it does not download, relay, or transcode on the laptop. The native Screen API enables SBS after playback starts. Allow up to 60 seconds to connect. If the native engine fails, try HTML5 with Left/Right in the menu. Send the TV DIAG lines (especially URL and failure/readback) if it fails. Older TV TLS support or Iran connectivity may prevent direct playback.
+## NASA streaming test
+Select **NASA: Evolution of the Moon** and press Enter. The TV requests the 960×540 SBS M4V through the laptop's fixed NASA HTTP relay. The relay fetches only this known NASA HTTPS URL, verifies TLS, forwards byte ranges and streams chunks without caching or transcoding. This avoids legacy TV TLS compatibility issues. For comparison, run deploy.py with --nasa-direct and reinstall the widget (delete the existing copy if the URL has not updated). The native Screen API enables SBS after playback starts. Allow up to 60 seconds to connect. If the native engine fails, try HTML5 with Left/Right in the menu. Send the TV DIAG lines (especially URL and failure/readback) if it fails. The laptop must be able to reach NASA. The relay is LAN-only; do not expose port 80 publicly. If relayed playback fails, use the terminal NASA RELAY status and TV DIAG messages to diagnose codec/container or network errors.
 
 Source: [NASA Scientific Visualization Studio — Evolution of the Moon](https://science.nasa.gov/svs/evolution-of-the-moon/) (music/SFX-only stereoscopic edition).

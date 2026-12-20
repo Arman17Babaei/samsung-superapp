@@ -55,7 +55,8 @@ class DeploymentTest(unittest.TestCase):
                         })
                         self.assertEqual(ET.fromstring(archive.read("config.xml")).findtext("widgetname"), "Samsung Superapp")
                         self.assertIn(("/media/").encode(), archive.read("runtime-config.js"))
-                        self.assertIn(NASA_URL.encode(), archive.read("runtime-config.js"))
+                        self.assertIn(("/media/nasa-moon.mp4").encode(), archive.read("runtime-config.js"))
+                        self.assertNotIn(NASA_URL.encode(), archive.read("runtime-config.js"))
                     for clip in ("2d", "sbs", "tab", "sbs-tagged", "tab-tagged"):
                         request = urllib.request.Request("http://127.0.0.1:%d/media/%s.mp4" % (port, clip), headers={"Range": "bytes=4-15"})
                         with urllib.request.urlopen(request, timeout=2) as response:

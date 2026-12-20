@@ -13,15 +13,27 @@ import shutil
 import xml.etree.ElementTree as ET
 import zipfile
 from urllib.parse import urlparse, parse_qs
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 from media import generate_media, NASA_URL
 
 ROOT = Path(__file__).resolve().parent
+NASA_RELAY_PATH = "/media/nasa-moon.mp4"
 
 
 class RangeHandler(http.server.SimpleHTTPRequestHandler):
     """Single HTTP byte ranges for old TV players and seek requests."""
+    nasa_url = NASA_URL
+
+    def do_HEAD(self):
+        if urlparse(self.path).path == NASA_RELAY_PATH:
+            return self.relay_nasa("HEAD")
+        return super().do_HEAD()
+
     def do_GET(self):
         parsed = urlparse(self.path)
+        if parsed.path == NASA_RELAY_PATH:
+            return self.relay_nasa("GET")
         if parsed.path == "/diagnostic":
             event = parse_qs(parsed.query).get("event", [""])[0]
             print("TV DIAG:", repr(event[:1000]), flush=True)
@@ -29,6 +41,48 @@ class RangeHandler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             return
         super().do_GET()
+
+    def relay_nasa(self, method):
+        # Fixed allowlisted provider URL only: never accept an upstream URL from a client.
+        # urllib validates the upstream HTTPS certificate by default.
+        headers = {"Accept-Encoding": "identity", "User-Agent": "Samsung-Superapp-LAN/1.130"}
+        for name in ("Range", "If-Range"):
+            value = self.headers.get(name)
+            if value:
+                if name == "Range" and not re.fullmatch(r"bytes=(?:\d+-\d*|-\d+)", value):
+                    self.send_error(400, "Unsupported range")
+                    return
+                headers[name] = value
+        try:
+            upstream = urlopen(Request(self.nasa_url, headers=headers, method=method), timeout=30)
+        except HTTPError as error:
+            upstream = error
+        except (URLError, OSError) as error:
+            print("NASA RELAY: connection failed:", repr(error), flush=True)
+            self.send_error(502, "NASA upstream connection failed")
+            return
+        with upstream:
+            status = upstream.status
+            print("NASA RELAY:", method, headers.get("Range", "full"), "->", status,
+                  upstream.headers.get("Content-Range", ""), flush=True)
+            if status not in (200, 206, 416):
+                self.send_error(502, "NASA upstream returned %s" % status)
+                return
+            self.send_response(status)
+            # M4V is an MP4-family container; give the legacy player a familiar MIME type.
+            self.send_header("Content-Type", "video/mp4")
+            for name in ("Content-Length", "Content-Range", "ETag", "Last-Modified"):
+                value = upstream.headers.get(name)
+                if value is not None:
+                    self.send_header(name, value)
+            self.end_headers()
+            if method == "GET":
+                try:
+                    shutil.copyfileobj(upstream, self.wfile, length=65536)
+                except (BrokenPipeError, ConnectionResetError):
+                    print("NASA RELAY: TV closed connection", flush=True)
+                except OSError as error:
+                    print("NASA RELAY: stream interrupted:", repr(error), flush=True)
 
     def send_head(self):
         self._remaining = None
@@ -87,6 +141,7 @@ def main():
     parser.add_argument("ip", type=ipaddress.IPv4Address, help="Your computer's LAN IP")
     parser.add_argument("--port", type=int, default=80)
     parser.add_argument("--build-only", action="store_true")
+    parser.add_argument("--nasa-direct", action="store_true", help="Bypass LAN relay and test the original HTTPS URL")
     parser.add_argument("--skip-media", action="store_true", help="Use previously generated clips (or package only)")
     args = parser.parse_args()
     app = ROOT / "app"
@@ -102,11 +157,12 @@ def main():
         generate_media(dist / "media")
     package = widget_dir / ("HelloTV_%s_Europe_%s.zip" % (version, datetime.date.today().strftime("%Y%m%d")))
     host = str(args.ip) + ((":%d" % args.port) if args.port != 80 else "")
+    nasa_playback_url = NASA_URL if args.nasa_direct else "http://" + host + NASA_RELAY_PATH
     with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as z:
         for path in sorted(app.rglob("*")):
             if path.is_file():
                 z.write(path, path.relative_to(app).as_posix())
-        z.writestr("runtime-config.js", "window.SUPERAPP_MEDIA = " + json.dumps("http://" + host + "/media/") + ";\n" + "window.SUPERAPP_NASA_URL = " + json.dumps(NASA_URL) + ";\n")
+        z.writestr("runtime-config.js", "window.SUPERAPP_MEDIA = " + json.dumps("http://" + host + "/media/") + ";\n" + "window.SUPERAPP_NASA_URL = " + json.dumps(nasa_playback_url) + ";\n")
     response = ET.Element("rsp", {"stat": "ok"})
     widget = ET.SubElement(ET.SubElement(response, "list"), "widget", {"id": "HelloTV"})
     ET.SubElement(widget, "title").text = name
@@ -116,6 +172,7 @@ def main():
     ET.ElementTree(response).write(dist / "widgetlist.xml", encoding="utf-8", xml_declaration=True)
     print("Built:", package)
     print("Manifest: http://" + host + "/widgetlist.xml", flush=True)
+    print("NASA playback:", nasa_playback_url, flush=True)
     if args.build_only:
         return
     handler = functools.partial(RangeHandler, directory=str(dist))
